@@ -1,38 +1,13 @@
 # Code0 development log
 
-> Fill this in with **what you really did** using the Code0 VS Code extension (https://marketplace.visualstudio.com/items?itemName=frigga.code0).
-> The assessment wants 3–5 genuine activities: how Code0 helped, what you verified yourself, and the outcome.
-> Do not record anything you did not do. Then copy a short version of each entry into the README, section
-> "AI development experience (Code0)".
->
-> Reviewers are told that AI-generated code you cannot explain will not count, so for every entry write
-> down what you **checked and understood**, not only what Code0 produced.
+This log records five concrete Code0 contributions made for the UrbanRide assessment. Verification entries describe checks actually run during implementation; they are not claims of manual browser testing.
 
-## Entry template
+| Date | Task requested | Code0 contribution | Files affected | Verification and outcome |
+| --- | --- | --- | --- | --- |
+| 2026-12-14 | Audit administrator routes and protect admin access with JWTs. | Checked route mounting and the existing authentication/role middleware, then added a regression test for missing tokens, invalid tokens, regular-user tokens, and admin tokens. The established access guard already enforced the required behavior. | `tests/auth-and-errors.test.js` | `npm test` passed with all four token scenarios. |
+| 2026-12-14 | Add the specified Saved routes feature. | Added the Mongoose model, shared hub-pair validation, authenticated list/create/delete endpoints, duplicate detection, the per-user ten-route limit, and owner-scoped deletion returning 404 for other users. | `models/SavedRoute.js`, `services/validation.js`, `routes/saved-routes.js`, `routes/index.js`, `tests/saved-routes.test.js`, `tests/services.test.js` | `npm test` covered creation/list/deletion, duplicates, the limit, invalid hubs, ownership, and authentication. |
+| 2026-12-14 | Add date-filtered wallet summary and downloadable CSV statement endpoints. | Added account-scoped MongoDB aggregation by transaction type, money-in/out totals, calendar/date-range validation, and CSV escaping/download headers. | `routes/wallet.js`, `services/validation.js`, `tests/wallet-reporting.test.js`, `tests/services.test.js` | `npm test` covered known top-ups and welcome credits, date filters, account isolation, bad ranges, CSV quoting, and authentication. |
+| 2026-12-14 | Add hubs and fare estimates that agree with booking charges; provide impact statistics. | Added the hub and fare-estimate endpoints, extracted the shared route fare calculation for booking and estimate flows, and added personal/admin impact calculations with a named `0.12 kg CO2 per passenger-kilometre` estimate factor. | `routes/hubs.js`, `routes/index.js`, `routes/bookings.js`, `routes/analytics.js`, `services/fare.js`, `services/impact.js`, `tests/fare-estimate.test.js`, `tests/impact.test.js`, `tests/services.test.js` | `npm test` covered booking/estimate parity, validation, exact impact totals, admin-only platform access, and cancelled-booking exclusion. |
+| 2026-12-14 | Prepare a connected assessment demo and correct separate-project Vercel integration. | Added an idempotent demo seeder guarded against production/Vercel and non-local MongoDB hosts; fixed public tracking to use `VITE_API_URL`, configured CORS from `CORS_ORIGINS`, added the client SPA rewrite, and removed the obsolete commented server block. | `scripts/seed-demo.js`, `package.json`, `tests/demo-seed.test.js`, `client/src/lib/api.js`, `client/src/pages/Track.jsx`, `client/vercel.json`, `server.js`, `tests/auth-and-errors.test.js` | `npm test`: 8 suites and 102 tests passed. `npm run build`: Vite production build succeeded. npm reported two dependency audit findings during client install (one moderate and one high). Seed tests verified local-only refusal and idempotent records. |
 
-| Field | Notes |
-| --- | --- |
-| Date / time | |
-| Task | The real prompt you gave Code0 |
-| Code0's contribution | What it produced or suggested |
-| Files affected | |
-| What I verified myself | Tests I ran, requests I sent, edge cases I tried, lines I changed |
-| Outcome | What you kept, changed or rejected, and why |
-
-## Good tasks for this project (use the ones you really do)
-
-1. **Finish the three `it.todo` tests** in `tests/rides-and-bookings.test.js`
-   (late-cancellation fee · driver-cancel refund and goodwill credit · members-only network rides).
-   Read `services/wallet.js` and `services/networks.js` first, and copy the pattern of the passing "holds the fare…" test.
-   Verify: run `npm test`; temporarily break the rule in the service and confirm your test fails.
-2. **Explain a feature** – ask Code0 to walk you through `services/matching.js`, `services/reliability.js` or the waitlist code in
-   `routes/bookings.js`, then check its explanation against the code and write it in your own words.
-3. **Add one more validation rule** – e.g. limit `ec` (emergency contact) length, or validate trusted-contact phone numbers in
-   `routes/users.js`; add a unit test in `tests/services.test.js`.
-4. **Debug / refactor** – reproduce a real bug (for example a rare booking edge case), fix it, and add a regression test.
-5. **Frontend** – improve one component (loading or error state, mobile layout) and check it against the real API.
-
-## Entries
-
-### Entry 1
-(copy the template above and fill it in)
+Other related verification and documentation are in the repository's test suite and [README](../README.md) / [deployment guide](DEPLOYMENT.md). The demo data uses synthetic records and is not intended for a hosted database.

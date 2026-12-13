@@ -12,6 +12,7 @@
     "vercel:dev": "npx vercel dev",
     "vercel:deploy": "npx vercel",
     "vercel:deploy:production": "npx vercel --prod",
+    "seed:demo": "node scripts/seed-demo.js",
     "test": "jest --runInBand --forceExit"
   },
   "dependencies": {

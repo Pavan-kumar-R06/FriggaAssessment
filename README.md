@@ -1,66 +1,71 @@
 # UrbanRide
 
-UrbanRide is a full-stack carpooling and urban mobility application. Drivers can publish rides and manage vehicles; passengers can
-find and book rides, including multi-ride journeys. Administrators can verify vehicles, manage users and private networks, and monitor
-service activity.
+UrbanRide is a full-stack urban carpooling application for Bengaluru commuters. Passengers can find and book seats on rides, join multi-vehicle journeys, track trips, and manage wallet activity. Drivers can publish rides and manage vehicles; administrators can verify accounts and oversee platform operations.
 
-> **Assessment note:** This repository contains the UrbanRide assessment project. See [What to review](#what-to-review) for the main
-> implementation areas, test command, and known limitations.
+## Features
 
-## At a glance
+- Account registration, login, signed JWT sessions, and role-protected administrator operations.
+- Hub-based ride search, fare calculation, seat booking, waitlists, and multi-vehicle journey planning.
+- Driver and vehicle verification, private commuter networks, network-only rides, and route disruptions.
+- Wallet top-ups for demonstration, fare holds, ride settlement, cancellations, refunds, and downloadable CSV statements.
+- Public, revocable trip-tracking links and ride chat. Vercel uses HTTP polling for chat because serverless functions do not keep WebSocket connections alive.
+- Saved-route API, authenticated wallet summaries, hub/fare-estimate APIs, and passenger/platform impact summaries.
+- A local-only demo data seeder that creates connected synthetic examples across the application's models.
 
-| Area | Stack |
+**Assessment note:** Payments and CO₂ impact are simulated/estimated. The impact response uses an assumed factor of `0.12 kg CO₂ per passenger-kilometre`; it is not measured emissions data.
+
+## Technologies
+
+| Area | Technologies |
 | --- | --- |
-| Frontend | React 18, Vite 5 |
-| Backend | Node.js 18+, Express 4 |
-| Database | MongoDB with Mongoose 8 |
-| Authentication | JWT sessions, bcrypt password hashing |
-| Testing | Jest, Supertest, mongodb-memory-server |
-| Hosting | Vercel (frontend and serverless API), MongoDB Atlas |
+| Web client | React 18, Vite 5 |
+| API | Node.js 18+, Express 4 |
+| Database | MongoDB, Mongoose 8 |
+| Authentication | JSON Web Tokens, bcryptjs |
+| Security | Helmet, CORS allow-list, login/register rate limiting |
+| Tests | Jest, Supertest, mongodb-memory-server |
+| Deployment | Vercel frontend and API projects; MongoDB Atlas |
 
-## Main capabilities
-
-- Register and sign in as a passenger or driver; administrator access is configured separately.
-- Find rides on a Bengaluru map, book seats, join waitlists, and plan multi-ride journeys.
-- Share ride location with passengers and a revocable public tracking link.
-- Use a wallet with simulated top-ups, fare holds, payments, refunds, and driver earnings.
-- Chat about a ride using WebSockets on a long-running host, or HTTP polling on Vercel.
-- Manage vehicles, verification, maintenance, private networks, disruptions, and operational analytics.
-
-Payments and ride timing are simulated for this assessment. See [Known limitations](#known-limitations).
-
-## Project structure
+## Architecture
 
 ```text
-UrbanRide-assessment/
-├── api/[...path].js       Vercel serverless entry point
-├── client/                React + Vite frontend
-│   └── src/
-│       ├── components/    Shared UI and feature components
-│       ├── pages/         User, admin, and tracking screens
-│       ├── state/         Application context
-│       └── lib/           API, socket, formatting, and graph helpers
-├── docs/                  Deployment guide and Code0 activity log
-├── middleware/            Authentication, journey guard, error handling
-├── models/                Mongoose data models
-├── routes/                Express API route modules
-├── services/              Business logic
-├── tests/                 API and service tests
-├── server.js              Express app and local Node server
-├── vercel.json            Vercel build, function, and SPA routing
-└── package.json           Backend scripts and dependencies
+Browser
+  └── React single-page app (Vite; Vercel project rooted at client/)
+        ├── REST calls using VITE_API_URL ───────────────┐
+        ├── public /track/<token> page ──────────────────┤
+        └── optional WebSocket chat                     │
+                                                        ▼
+MongoDB Atlas ◀── Express API (Vercel project rooted at repository root)
+                    ├── routes/       HTTP endpoints and access control
+                    ├── services/     business logic, pricing, wallet, analytics
+                    ├── models/       Mongoose documents
+                    └── middleware/   JWT authentication and error handling
 ```
 
-## Run locally
+In local development, Vite proxies `/api` and `/ws` to Express on port 5000. In deployment, the frontend and API are separate Vercel projects. The client calls the API project using `VITE_API_URL`; the API allow-lists the frontend origin using `CORS_ORIGINS`.
 
-### Requirements
+## Project layout
 
-- Node.js 18 or newer and npm
-- MongoDB locally, or a MongoDB Atlas connection string
+```text
+api/[...path].js       Vercel API function entry
+client/                React/Vite app and its Vercel configuration
+docs/                  Deployment, credential rotation, and Code0 work log
+middleware/            Authentication, journey guard, error handling
+models/                Mongoose models
+routes/                Express API route modules
+services/              Shared business logic
+scripts/seed-demo.js   Local-only synthetic demo data
+tests/                 API and service tests
+server.js              Express app and local Node server
+vercel.json            Root/API function configuration
+```
 
-### Install and configure
+## Requirements and local setup
 
-Run these commands from the repository root in PowerShell:
+- Node.js 18 or newer and npm.
+- MongoDB running locally. The API's development default is `mongodb://127.0.0.1:27017/urbanride`.
+
+From the repository root in PowerShell:
 
 ```powershell
 npm install
@@ -68,120 +73,123 @@ npm --prefix client ci
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set at minimum:
+Edit `.env` for your local environment:
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `MONGO_URI` | Yes | MongoDB connection string |
-| `JWT_SECRET` | For production | Random secret of at least 32 characters |
-| `ADMIN_EMAIL` | Optional | Email for the admin account created on first database connection |
-| `ADMIN_PASSWORD` | Optional | Admin password; at least 12 characters when configured |
-| `ADMIN_NAME` | No | Optional admin display name |
-| `TOMTOM_API_KEY` | No | Optional live traffic data key |
+| Variable | Purpose |
+| --- | --- |
+| `MONGO_URI` | Local MongoDB connection string |
+| `JWT_SECRET` | Random signing key; use at least 32 characters |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional administrator account created on first database connection; password must be at least 12 characters |
+| `ADMIN_NAME` | Optional administrator display name |
+| `CORS_ORIGINS` | Comma-separated API origins; local defaults are `http://localhost:5173` and the current deployed frontend |
+| `TOMTOM_API_KEY` | Optional live traffic data key |
 
-Generate a suitable JWT secret with:
+Generate a local JWT secret with:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Do not commit `.env`; `.gitignore` excludes it. The `.env.example` file contains placeholders only.
+`.env` is ignored by Git. `.env.example` contains placeholders only. Rotate any credentials that were previously committed; see [Credential rotation](docs/CREDENTIAL_ROTATION.md).
 
-### Start the app
+## Run the application
 
-For development, use two terminals from the repository root:
+Start the API and frontend in separate terminals from the repository root:
 
 ```powershell
 npm run dev
 npm run dev:client
 ```
 
-Open `http://localhost:5173`. The Vite development server proxies API and WebSocket requests to the backend on port 5000.
+Open `http://localhost:5173`. Vite proxies API and WebSocket requests to `http://localhost:5000`.
 
-To build the frontend and serve it from the Express app instead:
+To build the frontend and serve it locally from Express:
 
 ```powershell
 npm run build
 npm start
 ```
 
-Then open `http://localhost:5000`.
+Open `http://localhost:5000`.
 
-## Tests and build
+## Seed a local demonstration database
+
+Start local MongoDB, ensure `.env` points to it, then run:
+
+```powershell
+npm run seed:demo
+```
+
+The command is idempotent and only accepts a loopback `mongodb://` URI. It refuses production and Vercel environments, rejects hosted database URIs, and does not delete unrelated records. It creates synthetic users, rides, bookings, wallet transactions, networks, messages, notifications, demand signals, incidents, disruptions, journeys, trip shares, settings, and saved routes.
+
+Demo sign-ins:
+
+| Portal | Email | Password |
+| --- | --- | --- |
+| Admin Portal | `admin@demo.example` | `UrbanRideDemo!2026` |
+| Passenger | `mira@demo.example` | `DemoRide!2026` |
+| Driver | `aarav@demo.example` | `DemoRide!2026` |
+| Driver | `riya@demo.example` | `DemoRide!2026` |
+
+These are local demonstration credentials, not production credentials. Do not deploy the seeded passwords or data to a hosted database.
+
+## API examples
+
+All routes below are under `/api` and require a valid JWT unless marked public. Administrator endpoints also require an administrator role.
+
+| Endpoint | Access | Purpose |
+| --- | --- | --- |
+| `GET /hubs` | Signed in | List city hub IDs and names |
+| `GET /fare-estimate?from=ec&to=wf&rate=8&seats=2` | Signed in | Estimate route distance, fare, and fee using booking pricing logic |
+| `GET /saved-routes`, `POST /saved-routes`, `DELETE /saved-routes/:id` | Signed in | Manage up to ten saved route templates per account |
+| `GET /wallet/summary?from=2026-01-01&to=2026-12-31` | Signed in | Transaction-type totals and money in/out for the current user's ledger |
+| `GET /wallet/statement.csv` | Signed in | Download the current user's CSV statement; optional `from` and `to` date filters |
+| `GET /impact` | Signed in | Completed-booking, distance, spending, and estimated CO₂ summary for the current user |
+| `GET /analytics/impact` | Admin | Corresponding platform-wide impact estimate |
+| `GET /track/:token` | Public secret link | Read-only trip tracking |
+
+Date filters require real `YYYY-MM-DD` dates in ascending order and are limited to 366 days. Saved routes require distinct known hubs; duplicate hub pairs return `409`, and a user can save at most ten. The impact API excludes cancelled/rejected bookings and returns passenger-kilometres and an estimated CO₂ value using `0.12 kg per passenger-kilometre`.
+
+## Tests and production build
 
 ```powershell
 npm test
 npm run build
 ```
 
-The test suite covers authentication, API errors, rides, bookings, wallet flows, and selected business logic. Three cases in
-`tests/rides-and-bookings.test.js` remain marked `it.todo`; the frontend currently has no automated test suite.
+The Jest suite covers authorization, validation, bookings, wallet settlement and reporting, saved routes, fare-estimate parity, impact calculations, and local demo-seed safety/idempotence. The client does not currently have a separate browser automation suite.
 
-## Deploy to Vercel
+## Short demonstration walkthrough
 
-The repository is configured for a Vercel deployment from its **root directory**. The build is `npm run build`, the static output is
-`client/dist`, and `api/[...path].js` serves the Express API. First create a MongoDB Atlas database and allow Vercel's changing
-outbound IPs in Atlas Network Access (commonly `0.0.0.0/0`; use a least-privilege database user).
+1. Run the local seed command and start both local processes.
+2. Sign into Admin Portal to review the synthetic commuter network, vehicles, rides, and operational data.
+3. Sign in as `mira@demo.example` to review the ride booking, wallet, network, and tracking scenarios. Try the documented hubs, fare-estimate, wallet CSV, and impact endpoints with the user's JWT using an API client.
+4. Open a shared `/track/<token>` link directly to demonstrate the tracking page and SPA fallback.
 
-### Push this project to GitHub
+No screenshots are currently committed. This walkthrough provides a repeatable demonstration from the synthetic local dataset.
 
-The assessment repository is `https://github.com/Pavan-kumar-R06/FriggaAssessment`. From the project root, run:
+## AI development experience (Code0)
 
-```powershell
-git init -b main
-git add .
-git status --short
-git commit -m "Prepare UrbanRide assessment deployment"
-git remote add origin https://github.com/Pavan-kumar-R06/FriggaAssessment.git
-git push -u origin main
-```
+Code0 was used for specific implementation and verification tasks. These examples describe work completed in this repository:
 
-Before committing, check `git status --short` and confirm `.env` and `node_modules` are not listed. GitHub may ask you to sign in
-through Git Credential Manager. If this folder already has a Git repository, do not run `git init`; inspect `git remote -v` and add or
-update `origin` only if needed. If the remote has commits already, pull/reconcile them rather than force-pushing.
+| Task | Code0 contribution | Verification |
+| --- | --- | --- |
+| Protect administrator APIs | Audited route mounts and added a JWT-role access regression test for missing, invalid, user, and admin tokens. | `npm test` passed with admin-route cases. |
+| Add Saved routes | Added the Mongoose model, hub validation, authenticated list/create/delete endpoints, duplicate/limit rules, and owner-only deletion. | `npm test` covers duplicates, ten-route limit, invalid hubs, ownership, and authentication. |
+| Add wallet reporting | Added date-filtered per-user transaction aggregation and CSV export with escaped notes and download headers. | `npm test` covers totals, date filters, account isolation, and CSV escaping. |
+| Match fare estimates to bookings | Added hubs and fare-estimate endpoints and extracted the shared fare calculation used by bookings. | `npm test` verifies exact estimate-to-booking fare parity and validation. |
+| Add impact summaries | Added user and admin impact endpoints with a named `0.12 kg/passenger-kilometre` estimate factor. | `npm test` verifies exact completed-booking totals and cancelled-booking exclusion. |
 
-### Create the Vercel project
+See [docs/CODE0_LOG.md](docs/CODE0_LOG.md) for the affected files and verification evidence. Review and understand generated changes before presenting them.
 
-1. Sign in at [Vercel](https://vercel.com) and choose **Add New > Project**.
-2. Import `Pavan-kumar-R06/FriggaAssessment`.
-3. Keep the **Root Directory** as `./` (repository root). The checked-in `vercel.json` supplies the build and output settings; do not
-   set the root to `client`.
-4. Add the environment variables below for **Production** (and Preview if you want preview deployments):
+## Deployment
 
-   | Variable | Value |
-   | --- | --- |
-   | `MONGO_URI` | MongoDB Atlas URI for the UrbanRide database |
-   | `JWT_SECRET` | A unique random value of at least 32 characters |
-   | `ADMIN_EMAIL` | Admin login email |
-   | `ADMIN_PASSWORD` | Admin password of at least 12 characters |
-   | `ADMIN_NAME` | Optional admin display name |
-   | `TOMTOM_API_KEY` | Optional; omit to use simulated traffic |
-
-5. Click **Deploy**. After deployment, open `https://<your-project>.vercel.app/api/status`. A working database returns
-   `{"status":"connected","readyState":1}`.
-6. Open the deployed site and sign in using the configured admin credentials via **Admin Portal**.
-
-When changing Vercel environment variables, create a new deployment for the changes to take effect. For expanded Atlas setup and
-troubleshooting, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-## Code0 use in this assessment
-
-Code0 was used as an AI coding assistant during this OA assessment. Review the submitted changes and record the actual prompts,
-contributions, affected files, and verification in [docs/CODE0_LOG.md](docs/CODE0_LOG.md); the log should reflect work that was
-really performed.
-
-## What to review
-
-- `routes/` and `services/`: API behavior and server-side business rules.
-- `middleware/`: authentication, authorization, and error responses.
-- `tests/`: automated API and service checks (`npm test`).
-- `vercel.json`, `api/[...path].js`, and `docs/DEPLOYMENT.md`: hosting configuration and deployment steps.
-- `docs/CODE0_LOG.md`: record only Code0 activities actually performed and verified; do not claim generated work that was not reviewed.
+UrbanRide uses two Vercel projects from the same Git repository. Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for project roots, environment variables, API/CORS wiring, credential rotation, and smoke checks.
 
 ## Known limitations
 
 - Wallet top-ups are simulated; no payment provider is integrated.
-- Ride timing is simulated and the map is a fixed Bengaluru graph.
-- Vercel serverless functions cannot keep WebSocket connections open, so ride chat falls back to polling.
-- Traffic data is simulated unless `TOMTOM_API_KEY` is configured.
-- The frontend has no automated tests; manually verify key user and admin flows before a demonstration.
+- The city map and traffic data are synthetic unless a TomTom key is configured; ride timing is simulated.
+- CO₂ avoided is an estimate based on an assumed factor, not an independently measured environmental outcome.
+- Vercel serverless functions do not keep WebSocket connections alive, so chat uses polling there.
+- Run `npm test` and manually exercise the assessment demo flows before a presentation.

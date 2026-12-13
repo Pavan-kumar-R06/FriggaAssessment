@@ -5,6 +5,7 @@ import MapSvg from '../components/Map';
 import { Tag } from '../components/ui';
 import { vLabel } from '../lib/cityGraph';
 import { ago } from '../lib/format';
+import { API_URL } from '../lib/api';
 
 const LEG_COLORS = ['#38bdf8', '#a855f7', '#f59e0b'];
 
@@ -62,7 +63,7 @@ function TrackInner({ token }) {
   useEffect(() => { if (d && d.ended) stop.current(); }, [d]); // tracking ends with the ride: no more polling
   useEffect(() => {
     let dead = false;
-    const load = async () => { try { const r = await fetch('/api/track/' + token); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Unavailable'); if (!dead) { setD(j); setErr(''); } } catch (e) { if (!dead) setErr(e.message); } };
+    const load = async () => { try { const r = await fetch(API_URL + '/api/track/' + encodeURIComponent(token)); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Unavailable'); if (!dead) { setD(j); setErr(''); } } catch (e) { if (!dead) setErr(e.message); } };
     load(); const t = setInterval(load, 4000); stop.current = () => clearInterval(t);
     return () => { dead = true; clearInterval(t); };
   }, [token]);

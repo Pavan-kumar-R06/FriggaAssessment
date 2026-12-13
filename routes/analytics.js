@@ -1,10 +1,12 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const Ride = require('../models/Ride');
 const Booking = require('../models/Booking');
 const DemandSignal = require('../models/DemandSignal');
 const { requireAdmin } = require('../middleware/auth');
 const { heatmap, advanced } = require('../services/analytics');
 const { P } = require('../services/city-graph');
+const { calculateImpact } = require('../services/impact');
 const router = express.Router();
 
 /* Passengers' searches are the "where/when do people want to go" signal. */
@@ -65,5 +67,27 @@ router.get('/analytics/heatmap', requireAdmin, async (req, res) => {
 router.get('/analytics/advanced', requireAdmin, async (req, res) => {
   try { const range = req.query.range || '7d'; res.json(await cached('a:' + range, async () => ({ range, ...advanced(await load(range)) }))); }
   catch (e) { console.error(e); res.status(500).json({ error: 'Failed to build analytics.' }); }
+});
+
+router.get('/impact', async (req, res) => {
+  try {
+    const bookings = await Booking.find({ pid: String(req.user.id) }).select('rid f t seats st fare fee tripCompletedAt').lean();
+    const rideIds = [...new Set(bookings.map(booking => booking.rid).filter(id => mongoose.isValidObjectId(id)))];
+    const rides = rideIds.length ? await Ride.find({ _id: { $in: rideIds } }).select('path status').lean() : [];
+    res.json(calculateImpact(bookings, rides));
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to calculate personal impact.' });
+  }
+});
+
+router.get('/analytics/impact', requireAdmin, async (req, res) => {
+  try {
+    const bookings = await Booking.find().select('rid f t seats st fare fee tripCompletedAt').lean();
+    const rideIds = [...new Set(bookings.map(booking => booking.rid).filter(id => mongoose.isValidObjectId(id)))];
+    const rides = rideIds.length ? await Ride.find({ _id: { $in: rideIds } }).select('path status').lean() : [];
+    res.json(calculateImpact(bookings, rides));
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to calculate platform impact.' });
+  }
 });
 module.exports = router;

@@ -24,12 +24,11 @@ const MONGO_URI = process.env.MONGO_URI || (process.env.NODE_ENV === 'production
 app.set('trust proxy', 1);
 // The CSP is off because the SPA uses inline styles; the other helmet protections stay on.
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({
-  origin: [
-    
-    'https://frigga-assessment-fkml.vercel.app'
-  ]
-}));
+const corsOrigins = (process.env.CORS_ORIGINS || 'https://frigga-assessment-fkml.vercel.app,http://localhost:5173')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: corsOrigins }));
 app.use(express.json({ limit: '100kb' }));
 
 // Slow down password guessing and account spam.
@@ -130,18 +129,6 @@ app.use('/api', async (req, res, next) => {
 });
 app.use('/api', require('./routes'));
 app.use('/api', apiNotFound); // unknown API paths get a JSON 404, not the React page
-
-// Serve the React frontend (built into client/dist by `npm run build`)
-// if (fs.existsSync(DIST)) app.use(express.static(DIST));
-// app.get('*', (req, res) => {
-//   const index = path.join(DIST, 'index.html');
-//   if (!fs.existsSync(index)) {
-//     return res.status(503).send('UrbanRide frontend has not been built yet. Run "npm run build" (or "npm run dev:client" for development).');
-//   }
-//   res.sendFile(index);
-// });
-
-
 
 // Serve React frontend only during local development.
 // Frontend is deployed separately on Vercel.

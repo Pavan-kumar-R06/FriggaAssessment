@@ -1,5 +1,6 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
+const Network = require('../models/Network');
 const { startApp, stopApp, registerUser, loginAdmin, createApprovedDriver, publishRide, ridePayload, balanceOf, dateOffset } = require('./helpers');
 
 let app;
@@ -13,6 +14,14 @@ afterAll(stopApp);
 const post = (path, user, body) => request(app).post(path).set(user.auth).send(body);
 const put = (path, user, body) => request(app).put(path).set(user.auth).send(body);
 const book = (user, ride, overrides = {}) => post('/api/bookings', user, { rid: ride._id, f: 'ec', t: 'kor', seats: 1, ...overrides });
+const departureSoon = () => {
+  const date = new Date(Date.now() + 5 * 60000);
+  const pad = value => String(value).padStart(2, '0');
+  return {
+    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  };
+};
 
 describe('publishing a ride: permissions', () => {
   it('blocks users without a vehicle and drivers whose vehicle is not yet approved', async () => {
@@ -221,14 +230,68 @@ describe('wallet top-up', () => {
   });
 });
 
-/* ---------------------------------------------------------------------------------------------
-   TODO for you: write these three with the Code0 extension, then record each one in
-   docs/CODE0_LOG.md (the prompt you used, what Code0 produced, what you checked yourself).
-   Tip: copy the pattern of the "holds the fare..." test above. Services involved: services/wallet.js,
-   services/networks.js, routes/networks.js.
-   --------------------------------------------------------------------------------------------- */
-describe('TODO (Code0 tasks)', () => {
-  it.todo('charges a late-cancellation fee (₹10-₹50) and compensates the driver when a confirmed passenger cancels close to departure');
-  it.todo('refunds a held fare and adds the ₹20 goodwill credit when the driver cancels a ride with a confirmed booking');
-  it.todo('hides a members-only network ride from non-members and rejects their booking with 403');
+describe('late cancellation, driver cancellation, and network access', () => {
+  it('charges a late-cancellation fee and compensates the driver for a confirmed seat', async () => {
+    const driver = await createApprovedDriver(app, admin);
+    const passenger = await registerUser(app);
+    const departure = departureSoon();
+    const ride = await publishRide(app, driver, departure);
+    const booking = (await book(passenger, ride)).body;
+    await put(`/api/bookings/${booking._id}`, driver, { st: 'confirmed' });
+    const passengerBalance = await balanceOf(app, passenger);
+    const driverBalance = await balanceOf(app, driver);
+
+    const cancelled = await put(`/api/bookings/${booking._id}`, passenger, { st: 'cancelled' });
+    expect(cancelled.status).toBe(200);
+    const updatedBookings = (await request(app).get('/api/bookings').set(passenger.auth)).body;
+    const updated = updatedBookings.find(item => item._id === booking._id);
+    expect(updated.cancelFee).toBeGreaterThanOrEqual(10);
+    expect(updated.cancelFee).toBeLessThanOrEqual(50);
+    expect(await balanceOf(app, passenger)).toBe(passengerBalance - updated.cancelFee);
+    expect(await balanceOf(app, driver)).toBe(driverBalance + updated.cancelFee);
+  });
+
+  it('refunds a held fare and credits the passenger when the driver cancels', async () => {
+    const driver = await createApprovedDriver(app, admin);
+    const passenger = await registerUser(app);
+    const ride = await publishRide(app, driver, { time: '10:30' });
+    const booking = (await book(passenger, ride)).body;
+    await put(`/api/bookings/${booking._id}`, driver, { st: 'confirmed' });
+
+    expect((await put(`/api/rides/${ride._id}`, driver, { status: 'boarding' })).status).toBe(200);
+    expect((await put(`/api/rides/${ride._id}`, driver, { status: 'active' })).status).toBe(200);
+    expect(await balanceOf(app, passenger)).toBe(500 - booking.fare - booking.fee);
+
+    const cancelled = await put(`/api/rides/${ride._id}`, driver, { status: 'cancelled' });
+    expect(cancelled.status).toBe(200);
+    expect(await balanceOf(app, passenger)).toBe(520);
+    const bookings = (await request(app).get('/api/bookings').set(passenger.auth)).body;
+    expect(bookings.find(item => item._id === booking._id)).toMatchObject({ st: 'ride-cancelled', paymentState: 'refunded' });
+  });
+
+  it('hides a members-only ride from non-members and rejects their booking', async () => {
+    const network = await Network.create({
+      name: 'Assessment Commuters',
+      kind: 'company',
+      domain: 'demo.example',
+      inviteCode: 'RIDE123',
+      createdBy: admin.id
+    });
+    const driver = await createApprovedDriver(app, admin);
+    const join = await post(`/api/networks/${network.id}/join`, driver, {
+      orgEmail: 'driver@demo.example',
+      idNumber: 'EMP-100',
+      inviteCode: 'RIDE123'
+    });
+    expect(join.status).toBe(200);
+    expect((await put(`/api/networks/${network.id}/members/${driver.id}`, admin, { status: 'verified' })).status).toBe(200);
+
+    const ride = await publishRide(app, driver, { time: '16:00', networkId: network.id });
+    const outsider = await registerUser(app);
+    const visibleRides = await request(app).get('/api/rides').set(outsider.auth);
+    expect(visibleRides.body.some(item => item._id === ride._id)).toBe(false);
+    const booking = await book(outsider, ride);
+    expect(booking.status).toBe(403);
+    expect(booking.body.error).toMatch(/private network/i);
+  });
 });

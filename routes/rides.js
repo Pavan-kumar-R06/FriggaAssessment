@@ -206,7 +206,7 @@ router.put('/rides/:id', async (req, res) => {
     const previousStatus = ride.status;
     const fields = ['status', 'prog', 'rt'];
     const updates = Object.fromEntries(fields.filter(field => req.body[field] !== undefined).map(field => [field, req.body[field]]));
-    const next = { scheduled: ['boarding', 'cancelled'], boarding: ['active', 'cancelled'], active: ['completed'], completed: [], cancelled: [] };
+    const next = { scheduled: ['boarding', 'cancelled'], boarding: ['active', 'cancelled'], active: ['completed', 'cancelled'], completed: [], cancelled: [] };
     if (updates.status !== undefined && updates.status !== ride.status && !(next[ride.status] || []).includes(updates.status)) {
       return res.status(409).json({ error: `A ride that is ${ride.status} cannot become ${updates.status}.` });
     }

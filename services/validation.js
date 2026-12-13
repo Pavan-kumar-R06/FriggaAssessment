@@ -25,6 +25,17 @@ function isValidDate(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function validateDateRange(from, to, maxDays = 366) {
+  if (from !== undefined && !isValidDate(from)) return 'From date must be a real date in YYYY-MM-DD format.';
+  if (to !== undefined && !isValidDate(to)) return 'To date must be a real date in YYYY-MM-DD format.';
+  if (from !== undefined && to !== undefined) {
+    const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000;
+    if (days < 0) return 'From date must not be after to date.';
+    if (days > maxDays) return `Date range must not exceed ${maxDays} days.`;
+  }
+  return null;
+}
+
 function validateRegistration({ name, email, password } = {}) {
   if (!isPlainString(name) || !isPlainString(email) || !isPlainString(password) || !name.trim() || !email.trim() || !password) {
     return 'Name, email, and password are required.';
@@ -44,6 +55,22 @@ function validatePath(path) {
   for (let i = 0; i < path.length - 1; i++) {
     if (!VALID_EDGES.has(edgeKey(path[i], path[i + 1]))) return 'Route stops must follow connected roads.';
   }
+  return null;
+}
+
+function validateHubPair(from, to) {
+  if (!isPlainString(from) || !CITY_GEO[from] || !isPlainString(to) || !CITY_GEO[to]) return 'From and to must be valid hubs.';
+  if (from === to) return 'From and to must be different hubs.';
+  return null;
+}
+
+function validateFareEstimate(from, to, rate, seats) {
+  const hubError = validateHubPair(from, to);
+  if (hubError) return hubError;
+  const numericRate = Number(rate);
+  if (!Number.isFinite(numericRate) || numericRate < RATE_MIN || numericRate > RATE_MAX) return `Rate must be between ₹${RATE_MIN} and ₹${RATE_MAX} per km.`;
+  const numericSeats = Number(seats);
+  if (!Number.isInteger(numericSeats) || numericSeats < 1 || numericSeats > 6) return 'Seats must be a whole number from 1 to 6.';
   return null;
 }
 
@@ -79,4 +106,4 @@ function validateRideUpdate({ status, prog, rt } = {}) {
   return null;
 }
 
-module.exports = { isValidEmail, isValidDate, validateRegistration, validatePath, validateRideInput, validateRideUpdate, RATE_MIN, RATE_MAX };
+module.exports = { isValidEmail, isValidDate, validateDateRange, validateRegistration, validatePath, validateHubPair, validateFareEstimate, validateRideInput, validateRideUpdate, RATE_MIN, RATE_MAX };

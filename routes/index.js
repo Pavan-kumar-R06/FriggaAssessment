@@ -8,7 +8,9 @@ router.use(require('./status'));
 router.use('/auth', require('./auth'));
 router.use(shares.publicRouter);           // /track/:token - no login, secret link
 router.use(authenticateToken);
+router.use(require('./hubs'));
 router.use(require('./bookings'));
+router.use(require('./saved-routes'));
 router.use(require('./messages'));
 router.use('/users', require('./users'));
 router.use(require('./rides'));

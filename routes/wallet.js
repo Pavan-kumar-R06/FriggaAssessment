@@ -2,11 +2,85 @@ const express = require('express');
 const wallet = require('../services/wallet');
 const WalletTxn = require('../models/WalletTxn');
 const { requireAdmin } = require('../middleware/auth');
+const { validateDateRange } = require('../services/validation');
 const router = express.Router();
+
+function transactionDateFilter(from, to) {
+  const validationError = validateDateRange(from, to);
+  if (validationError) return { error: validationError };
+  const createdAt = {};
+  if (from !== undefined) createdAt.$gte = new Date(`${from}T00:00:00.000Z`);
+  if (to !== undefined) {
+    const end = new Date(`${to}T00:00:00.000Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    createdAt.$lt = end;
+  }
+  return { filter: Object.keys(createdAt).length ? { createdAt } : {} };
+}
+
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvDate(value) {
+  return value instanceof Date ? value.toISOString() : '';
+}
 
 router.get('/wallet', async (req, res) => {
   try { const [sum, settings] = await Promise.all([wallet.summary(req.user.id), wallet.getSettings()]); res.json({ ...sum, settings, goodwillCredit: wallet.GOODWILL_CREDIT, lateCancelMinutes: wallet.LATE_CANCEL_MINUTES }); }
   catch (e) { res.status(500).json({ error: 'Failed to load wallet.' }); }
+});
+
+router.get('/wallet/summary', async (req, res) => {
+  const { from, to } = req.query;
+  const range = transactionDateFilter(from, to);
+  if (range.error) return res.status(400).json({ error: range.error });
+  try {
+    const rows = await WalletTxn.aggregate([
+      { $match: { uid: String(req.user.id), ...range.filter } },
+      {
+        $group: {
+          _id: '$type',
+          total: { $sum: '$amount' },
+          count: { $sum: 1 },
+          moneyIn: { $sum: { $cond: [{ $gt: ['$amount', 0] }, '$amount', 0] } },
+          moneyOut: { $sum: { $cond: [{ $lt: ['$amount', 0] }, { $abs: '$amount' }, 0] } }
+        }
+      }
+    ]);
+    const types = Object.fromEntries(rows.map(row => [row._id, { total: row.total, count: row.count }]));
+    res.json({
+      from: from || null,
+      to: to || null,
+      types,
+      moneyIn: rows.reduce((total, row) => total + row.moneyIn, 0),
+      moneyOut: rows.reduce((total, row) => total + row.moneyOut, 0)
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to summarize wallet transactions.' });
+  }
+});
+
+router.get('/wallet/statement.csv', async (req, res) => {
+  const { from, to } = req.query;
+  const range = transactionDateFilter(from, to);
+  if (range.error) return res.status(400).json({ error: range.error });
+  try {
+    const transactions = await WalletTxn.find({ uid: String(req.user.id), ...range.filter }).sort({ createdAt: 1, _id: 1 }).lean();
+    const columns = ['transactionId', 'date', 'type', 'amount', 'balanceAfter', 'rideId', 'bookingId', 'journeyId', 'note'];
+    const rows = transactions.map(txn => [
+      txn._id, csvDate(txn.createdAt), txn.type, txn.amount, txn.balanceAfter,
+      txn.rideId, txn.bookingId, txn.journeyId, txn.note
+    ]);
+    const csv = [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+    res
+      .type('text/csv')
+      .set('Content-Disposition', 'attachment; filename="urbanride-wallet-statement.csv"')
+      .send(csv);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to export wallet statement.' });
+  }
 });
 
 /* Simulated top-up: there is no payment gateway wired in, so this only records a ledger entry. */

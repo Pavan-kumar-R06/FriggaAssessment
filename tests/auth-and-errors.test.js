@@ -82,6 +82,16 @@ describe('authentication guard', () => {
     const user = await registerUser(app);
     expect((await request(app).get('/api/users').set(user.auth)).status).toBe(403);
   });
+
+  it('requires a valid administrator JWT for admin-only routes', async () => {
+    const { loginAdmin } = require('./helpers');
+    const admin = await loginAdmin(app);
+
+    expect((await request(app).get('/api/users')).status).toBe(401);
+    expect((await request(app).get('/api/users').set('Authorization', 'Bearer invalid-token')).status).toBe(401);
+    expect((await request(app).get('/api/users').set((await registerUser(app)).auth)).status).toBe(403);
+    expect((await request(app).get('/api/users').set(admin.auth)).status).toBe(200);
+  });
 });
 
 describe('error handling', () => {
@@ -110,5 +120,12 @@ describe('error handling', () => {
     expect(res.status).toBe(200);
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('allows the configured frontend and local Vite CORS origins only', async () => {
+    const local = await request(app).get('/api/status').set('Origin', 'http://localhost:5173');
+    const unlisted = await request(app).get('/api/status').set('Origin', 'https://unlisted.example');
+    expect(local.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(unlisted.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

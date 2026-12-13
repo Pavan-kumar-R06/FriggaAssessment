@@ -8,7 +8,8 @@ const wallet = require('../services/wallet');
 const { notifyUser } = require('../services/notify');
 const { handoverAfterLeg } = require('../services/ride-events');
 const { verifiedNetworkIds, rideVisible } = require('../services/networks');
-const { priceFor, km, CITY_GEO } = require('../services/city-graph');
+const { km, CITY_GEO } = require('../services/city-graph');
+const { calculateFare } = require('../services/fare');
 
 const router = express.Router();
 
@@ -102,7 +103,7 @@ async function createBookingRecord(userId, body, extra = {}) {
       if (!rideVisible(candidateRide, nets, userId, passenger.role)) throw fail(403, 'This ride is only open to verified members of a private network.');
       const i = candidateRide.path.indexOf(f), j = candidateRide.path.indexOf(t);
       if (i < 0 || j <= i) throw fail(400, 'Pickup and drop-off must be on the ride route, in order.');
-      const price = priceFor(km(candidateRide.path, i, j), candidateRide.rate, Number(seats)); // server is the source of truth for money
+      const price = calculateFare(candidateRide.path, i, j, candidateRide.rate, Number(seats)); // same server-side calculation as fare estimates
       chargeFare = price.base; chargeFee = price.fee;
       if (settings.mode === 'start' && !extra.skipBalanceCheck) {
         const bal = ((await User.findById(userId).select('walletBalance').lean()) || {}).walletBalance || 0;

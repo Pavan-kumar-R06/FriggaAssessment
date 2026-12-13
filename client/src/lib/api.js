@@ -2,7 +2,7 @@
 export const TOKEN_KEY = 'urbanride_access_token';
 export const REMEMBERED_EMAIL_KEY = 'urbanride_remembered_email';
 
-const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 let onUnauthorized = () => {};
 
