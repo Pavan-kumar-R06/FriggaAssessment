@@ -24,7 +24,12 @@ const MONGO_URI = process.env.MONGO_URI || (process.env.NODE_ENV === 'production
 app.set('trust proxy', 1);
 // The CSP is off because the SPA uses inline styles; the other helmet protections stay on.
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors());
+app.use(cors({
+  origin: [
+    
+    'https://frigga-assessment-fkml.vercel.app'
+  ]
+}));
 app.use(express.json({ limit: '100kb' }));
 
 // Slow down password guessing and account spam.
