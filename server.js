@@ -127,14 +127,37 @@ app.use('/api', require('./routes'));
 app.use('/api', apiNotFound); // unknown API paths get a JSON 404, not the React page
 
 // Serve the React frontend (built into client/dist by `npm run build`)
-if (fs.existsSync(DIST)) app.use(express.static(DIST));
-app.get('*', (req, res) => {
-  const index = path.join(DIST, 'index.html');
-  if (!fs.existsSync(index)) {
-    return res.status(503).send('UrbanRide frontend has not been built yet. Run "npm run build" (or "npm run dev:client" for development).');
+// if (fs.existsSync(DIST)) app.use(express.static(DIST));
+// app.get('*', (req, res) => {
+//   const index = path.join(DIST, 'index.html');
+//   if (!fs.existsSync(index)) {
+//     return res.status(503).send('UrbanRide frontend has not been built yet. Run "npm run build" (or "npm run dev:client" for development).');
+//   }
+//   res.sendFile(index);
+// });
+
+
+
+// Serve React frontend only during local development.
+// Frontend is deployed separately on Vercel.
+if (process.env.VERCEL !== '1') {
+  if (fs.existsSync(DIST)) {
+    app.use(express.static(DIST));
   }
-  res.sendFile(index);
-});
+
+  app.get('*', (req, res) => {
+    const index = path.join(DIST, 'index.html');
+
+    if (!fs.existsSync(index)) {
+      return res.status(503).send(
+        'UrbanRide frontend has not been built yet.'
+      );
+    }
+
+    res.sendFile(index);
+  });
+}
+
 
 app.use(errorHandler); // must be the last middleware
 
