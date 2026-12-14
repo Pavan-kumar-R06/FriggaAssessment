@@ -16,6 +16,10 @@ export default function AuthPage() {
   const [f, setF] = useState({ name: '', email: getRememberedEmail(), password: '', vtype: 'car', car: '' });
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
   const isAdmin = tab === 'admin', isReg = !!reg && tab === 'user';
+  const clearForm = (keepEmail = false) => {
+    setF({ name: '', email: keepEmail && remember ? getRememberedEmail() : '', password: '', vtype: 'car', car: '' });
+    setShowPw(false);
+  };
 
   const submit = async e => {
     e.preventDefault(); setErr('');
@@ -27,9 +31,11 @@ export default function AuthPage() {
     try {
       if (isReg) await register({ name: f.name.trim(), email, password: f.password, vehicle: f.car.trim() ? { m: f.car.trim(), type: f.vtype } : undefined });
       else await login({ email, password: f.password, asAdmin: isAdmin, remember, form: e.currentTarget });
+      clearForm(true);
     } catch (ex) { setErr(ex.status ? ex.message : 'Could not connect to the authentication service.'); setLoading(false); }
   };
-  const pick = (t, r = false) => { setTab(t); setReg(r); setErr(''); };
+  const pick = (t, r = false) => { setTab(t); setReg(r); setErr(''); clearForm(true); };
+  const changeMode = nextReg => { setReg(nextReg); setErr(''); clearForm(true); };
 
   return (
     <div className="auth-page-wrap">
@@ -45,8 +51,8 @@ export default function AuthPage() {
         </div>
         {!isAdmin && (
           <div className="auth-sub-toggle">
-            <button type="button" className={'auth-sub-btn ' + (!isReg ? 'active' : '')} onClick={() => { setReg(false); setErr(''); }}>Sign In</button>
-            <button type="button" className={'auth-sub-btn ' + (isReg ? 'active' : '')} onClick={() => { setReg(true); setErr(''); }}>Sign Up</button>
+            <button type="button" className={'auth-sub-btn ' + (!isReg ? 'active' : '')} onClick={() => changeMode(false)}>Sign In</button>
+            <button type="button" className={'auth-sub-btn ' + (isReg ? 'active' : '')} onClick={() => changeMode(true)}>Sign Up</button>
           </div>
         )}
         {err && <div className="auth-error"><Ic n="alert" z={16} /><span>{err}</span></div>}
@@ -76,7 +82,7 @@ export default function AuthPage() {
           </button>
         </form>
         {!isAdmin ? (
-          <div className="auth-bottom-link">{isReg ? <>Already have an account? <a href="#" onClick={e => { e.preventDefault(); setReg(false); setErr(''); }}>Sign In</a></> : <>New to UrbanRide? <a href="#" onClick={e => { e.preventDefault(); setReg(true); setErr(''); }}>Create an account</a></>}</div>
+          <div className="auth-bottom-link">{isReg ? <>Already have an account? <a href="#" onClick={e => { e.preventDefault(); changeMode(false); }}>Sign In</a></> : <>New to UrbanRide? <a href="#" onClick={e => { e.preventDefault(); changeMode(true); }}>Create an account</a></>}</div>
         ) : (
           <div className="auth-bottom-link">Commuter or driver? <a href="#" onClick={e => { e.preventDefault(); pick('user'); }}>Switch to User Sign In</a></div>
         )}
