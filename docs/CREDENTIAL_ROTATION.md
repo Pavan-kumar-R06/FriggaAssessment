@@ -25,4 +25,8 @@ The current startup bootstrap creates an administrator when `ADMIN_EMAIL` does n
 4. Redeploy the API. On its next database connection, the bootstrap creates the new administrator.
 5. Confirm the new account can sign into **Admin Portal**, and confirm the old account no longer has admin access.
 
+since already deployed,the admin creadentials
+Admin email : pavankumar060905@gmail.com
+admin password : PavaN@06989458
+
 Update local `.env` values separately. Keep `.env` out of Git; `.gitignore` already excludes it.
